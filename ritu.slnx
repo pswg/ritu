@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/ritu/ritu.fsproj" />
+  <Project Path="src/examples/examples.fsproj" />
+  <Project Path="src/demo/demo.fsproj" />
+</Solution>

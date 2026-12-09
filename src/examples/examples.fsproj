@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Hello.fs" />
+    <Compile Include="ActivityFeatures.fs" />
+    <Compile Include="WorkflowFeatures.fs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../ritu/ritu.fsproj" />
+  </ItemGroup>
+
+</Project>
