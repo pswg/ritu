@@ -27,48 +27,6 @@ module Json =
     let dataConverter =
         DataConverter(DefaultPayloadConverter(options), DefaultFailureConverter())
 
-/// Retry settings, as an F# record with sensible defaults (`RetryOpts.Default with MaxAttempts = 3`).
-type RetryOpts =
-    { InitialInterval: TimeSpan
-      BackoffCoefficient: float
-      MaximumInterval: TimeSpan option
-      /// 0 = unlimited
-      MaxAttempts: int
-      NonRetryableErrors: string list }
-    static member Default =
-        { InitialInterval = TimeSpan.FromSeconds 1.
-          BackoffCoefficient = 2.
-          MaximumInterval = None
-          MaxAttempts = 0
-          NonRetryableErrors = [] }
-
-/// Options for calling an activity from a workflow: `{ ActivityOpts.Default with StartToClose = ... }`.
-type ActivityOpts =
-    { StartToClose: TimeSpan
-      ScheduleToClose: TimeSpan option
-      Heartbeat: TimeSpan option
-      Retry: RetryOpts option }
-    static member Default =
-        { StartToClose = TimeSpan.FromMinutes 1.
-          ScheduleToClose = None
-          Heartbeat = None
-          Retry = None }
-    member internal o.ToTemporal() =
-        let t = ActivityOptions(StartToCloseTimeout = Nullable o.StartToClose)
-        o.ScheduleToClose |> Option.iter (fun x -> t.ScheduleToCloseTimeout <- Nullable x)
-        o.Heartbeat |> Option.iter (fun x -> t.HeartbeatTimeout <- Nullable x)
-        o.Retry
-        |> Option.iter (fun r ->
-            t.RetryPolicy <-
-                RetryPolicy(
-                    InitialInterval = r.InitialInterval,
-                    BackoffCoefficient = float32 r.BackoffCoefficient,
-                    MaximumAttempts = r.MaxAttempts,
-                    NonRetryableErrorTypes = List.toArray r.NonRetryableErrors,
-                    MaximumInterval = Option.toNullable r.MaximumInterval
-                ))
-        t
-
 /// Helpers usable inside `activity { }`.
 [<AbstractClass; Sealed>]
 type Activity =
@@ -99,20 +57,30 @@ type FsWorkflowHost() =
         | _ -> raise (ApplicationFailureException($"No F# workflow named '%s{name}' is registered", nonRetryable = true))
 
 module private Impl =
-    let act (opts: ActivityOpts) (call: Expr) : Workflow<'o> =
+    /// Options attached to the activity itself, found by evaluating the (lazy) call.
+    let activityOpts (call: Expr<Activity<'o>>) : ActivityOpts =
+        match Quotes.evaluate call with
+        | :? Activity<'o> as a -> let (Act(_, o)) = a in o
+        | _ -> ActivityOpts.Empty
+
+    let act (extra: ActivityOpts) (call: Expr<Activity<'o>>) : ActivityCall<'o> =
         let name, args = Quotes.nameAndArgs call
-        Wf(fun () -> TW.ExecuteActivityAsync<'o>(name, args |> List.toArray, opts.ToTemporal()))
+        { Name = name
+          Args = args
+          Opts = ActivityOpts.merge (activityOpts call) extra }
 
 /// Operations available inside `workflow { }`. All are replay-safe.
 [<AbstractClass; Sealed>]
 type Workflow =
-    /// Calls an activity: `let! msg = Workflow.act (greet "Ada")`.
-    static member act([<ReflectedDefinition>] call: Expr<Activity<'o>>) : Workflow<'o> =
-        Impl.act ActivityOpts.Default call
+    /// Calls an activity: `let! msg = Workflow.act (greet "Ada")`. Uses the options attached to the
+    /// activity (`withOpts`); refine them with `|> Call.withOpts opts` (or `Call.startToClose`, ...).
+    static member act([<ReflectedDefinition>] call: Expr<Activity<'o>>) : ActivityCall<'o> =
+        Impl.act ActivityOpts.Empty call
 
-    /// Calls an activity with explicit timeouts / retry policy.
+    /// Calls an activity with options that override the activity's own:
+    /// `let! r = Workflow.actWith(opts, charge card)`.
     static member actWith(opts: ActivityOpts, [<ReflectedDefinition>] call: Expr<Activity<'o>>) : Workflow<'o> =
-        Impl.act opts call
+        Call.run (Impl.act opts call)
 
     /// Runs another F# workflow as a child: `let! r = Workflow.child (otherFlow input)`.
     static member child([<ReflectedDefinition>] call: Expr<Workflow<'o>>) : Workflow<'o> =
@@ -161,11 +129,16 @@ type Temporal =
 module WorkerExtensions =
     type TemporalWorkerOptions with
         /// Registers an F# activity function; its name is the function's name.
+        /// Works for module functions and for function-valued bindings such as `let g = withOpts o greet`.
         member opts.Activity([<ReflectedDefinition>] quote: Expr<'i -> Activity<'o>>) =
-            let mi = Quotes.methodOf quote
-            let name = mi.Name
-            let fn = Delegate.CreateDelegate(typeof<Func<'i, Activity<'o>>>, mi) :?> Func<'i, Activity<'o>>
-            let invoke = Func<obj[], obj>(fun a -> let (Act run) = fn.Invoke(unbox<'i> a[0]) in box (run ()))
+            let name, mi = Quotes.nameAndMethod quote
+            let fn =
+                match mi with
+                | Some mi -> Delegate.CreateDelegate(typeof<Func<'i, Activity<'o>>>, mi) :?> Func<'i, Activity<'o>>
+                | None ->
+                    let f = Quotes.evaluate quote :?> ('i -> Activity<'o>)
+                    Func<'i, Activity<'o>>(f)
+            let invoke = Func<obj[], obj>(fun a -> let (Act(run, _)) = fn.Invoke(unbox<'i> a[0]) in box (run ()))
             opts.AddActivity(ActivityDefinition.Create(name, typeof<Task<'o>>, [| typeof<'i> |], 0, invoke))
 
         /// Registers an F# workflow function; its name is the function's name.
