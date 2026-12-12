@@ -5,7 +5,7 @@ open Temporalio.Common
 open Temporalio.Workflows
 
 /// Small helpers for building `TimeSpan`s: `seconds 30.`, `minutes 5.`.
-/// Provided here for brevity, but you may prefer a library like Fugit instead
+/// Provided here for brevity, but you may prefer a library like Fugit instead.
 module Durations =
     let millis (n: float) = TimeSpan.FromMilliseconds n
     let seconds (n: float) = TimeSpan.FromSeconds n
@@ -163,7 +163,7 @@ type RetryPolicyBuilder() =
     [<CustomOperation("nonRetryable")>]
     member _.NonRetryable(r: RetryOpts, errorTypes: string list) = { r with NonRetryableErrors = errorTypes }
 
-/// `activityOptions { startToClose (seconds 30.); retry Retry.none }`: an alternative to record update syntax.
+/// `activityOptions { startToClose (seconds 30.); retry Retry.none }`: an alternative to `{ ActivityOpts.Empty with ... }`.
 type ActivityOptionsBuilder() =
     member _.Yield(_: unit) = ActivityOpts.Empty
     member _.Zero() = ActivityOpts.Empty
@@ -191,7 +191,7 @@ type ActivityOptionsBuilder() =
     [<CustomOperation("cancellationType")>]
     member _.CancellationType(o: ActivityOpts, c: ActivityCancellationType) = { o with CancellationType = Some c }
 
-/// `childOptions { id 
+/// `childOptions { retry Retry.none }`: an alternative to `{ ChildOpts.Empty with ... }`
 type ChildOptionsBuilder() =
     member _.Yield(_: unit) = ChildOpts.Empty
     member _.Zero() = ChildOpts.Empty

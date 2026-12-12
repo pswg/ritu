@@ -150,7 +150,7 @@ Temporal needs a class with attributes for each workflow. Ritu includes one [dyn
 | [WorkflowFeatures.fs](src/examples/WorkflowFeatures.fs) | Loops, durable timers, retries, `try/with`, child workflows |
 | [Options.fs](src/examples/Options.fs) | Activity and retry options |
 
-## TODO:
+### TODO:
 - [X] Ability to specify default activity options when defining activities, e.g.
 
       ```fs
@@ -161,7 +161,7 @@ Temporal needs a class with attributes for each workflow. Ritu includes one [dyn
           |> withOpts { ActivityOpts.Default with Retry = Retry.none }
       ```
 
-- [ ] Support F# display names for activities and workflows, e.g.
+- [X] Support F# display names for activities and workflows, e.g.
 
       ```fs
       let ``activity with long name`` () =

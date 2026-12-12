@@ -48,7 +48,7 @@ let demos =
         Run = fun c o a ->
             task {
                 let names = a[0].Split(',', StringSplitOptions.TrimEntries ||| StringSplitOptions.RemoveEmptyEntries) |> List.ofArray
-                let! r = Temporal.execute (c, o, ``long workflow name with spaces`` names)
+                let! r = Temporal.execute (c, o, parentFlow names)
                 return show r
             } } ]
 
@@ -128,7 +128,7 @@ let main argv =
                 .Workflow(resilientFlow)
                 .Workflow(unreliableFlow)
                 .Workflow(fallbackFlow)
-                .Workflow(``long workflow name with spaces``)
+                .Workflow(parentFlow)
         let running = Worker.run (client, worker, cts.Token)
         do! menu client
         cts.Cancel()

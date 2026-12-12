@@ -71,11 +71,24 @@ let fallbackFlow (failures: int) =
     }
 
 /// Child workflows: `Workflow.child` runs another F# workflow as part of this one.
-let ``long workflow name with spaces`` (names: string list) =
+let parentFlow (names: string list) =
     workflow {
         let mutable greetings = []
         for n in names do
             let! g = Workflow.child (Hello.helloFlow n)
             greetings <- g :: greetings
         return List.rev greetings
+    }
+
+/// Long activity name with spaces
+let ``long activity name`` (name: string) =
+    activity {
+        return $"Hello, {name}"
+    }
+    
+/// Long workflow name with spaces
+let ``long workflow name`` (name: string) =
+    workflow {
+        let! result = Workflow.act (``long activity name`` name)
+        return result
     }
