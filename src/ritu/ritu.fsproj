@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="Options.fs" />
     <Compile Include="Core.fs" />
     <Compile Include="Quotes.fs" />
     <Compile Include="Runtime.fs" />

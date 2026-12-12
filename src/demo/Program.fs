@@ -40,15 +40,15 @@ let demos =
       { Title = "Retries: flaky activity fails N times, then succeeds (retry limit is 5 attempts)"
         Params = [ { Name = "Failures before success"; Default = "2" } ]
         Run = fun c o a -> Temporal.execute (c, o, resilientFlow (int' a[0] + 1)) }
-      { Title = "Fallback: failure caught with try/with (no retries)"
-        Params = [ { Name = "Failures before success (0 = succeed)"; Default = "2" } ]
-        Run = fun c o a -> Temporal.execute (c, o, fallbackFlow (int' a[0] + 1)) }
+      { Title = "Fallback: outer workflow catches a retried child workflow (3 runs allowed), returns how often it ran"
+        Params = [ { Name = "Times the inner workflow fails (3+ = gives up)"; Default = "2" } ]
+        Run = fun c o a -> task { let! r = Temporal.execute (c, o, fallbackFlow (int' a[0])) in return show r } }
       { Title = "Child workflows"
         Params = [ { Name = "Names (comma separated)"; Default = "Ada,Grace" } ]
         Run = fun c o a ->
             task {
                 let names = a[0].Split(',', StringSplitOptions.TrimEntries ||| StringSplitOptions.RemoveEmptyEntries) |> List.ofArray
-                let! r = Temporal.execute (c, o, parentFlow names)
+                let! r = Temporal.execute (c, o, ``long workflow name with spaces`` names)
                 return show r
             } } ]
 
@@ -126,8 +126,9 @@ let main argv =
                 .Workflow(Hello.helloFlow)
                 .Workflow(orderFlow)
                 .Workflow(resilientFlow)
+                .Workflow(unreliableFlow)
                 .Workflow(fallbackFlow)
-                .Workflow(parentFlow)
+                .Workflow(``long workflow name with spaces``)
         let running = Worker.run (client, worker, cts.Token)
         do! menu client
         cts.Cancel()

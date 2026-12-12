@@ -9,6 +9,7 @@
     <Compile Include="Hello.fs" />
     <Compile Include="ActivityFeatures.fs" />
     <Compile Include="WorkflowFeatures.fs" />
+    <Compile Include="Options.fs" />
   </ItemGroup>
 
   <ItemGroup>

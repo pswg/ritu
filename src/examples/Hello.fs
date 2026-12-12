@@ -15,6 +15,6 @@ let greet (name: string) =
 /// argument and result types come from `greet` itself, no type annotations needed.
 let helloFlow name =
     workflow {
-        let! greeting = Workflow.act (greet name)
+        let! greeting = Workflow.act (greet name) |> Call.summary $"greeting {name}"
         return greeting
     }

@@ -4,7 +4,11 @@
 module Examples.WorkflowFeatures
 
 open System
+open Microsoft.FSharp.Data.UnitSystems.SI.UnitNames
+open Ritu.Call
+open Temporalio.Exceptions
 open Ritu
+open Ritu.Durations
 open Examples.ActivityFeatures
 
 /// Inputs and outputs are plain F# records; they are serialized with F#-aware JSON.
@@ -28,26 +32,46 @@ let orderFlow (order: Order) =
 let resilientFlow (succeedOnAttempt: int) =
     workflow {
         let opts =
-            { ActivityOpts.Default with
-                StartToClose = TimeSpan.FromSeconds 10.
-                Retry = Some { RetryOpts.Default with
-                                 InitialInterval = TimeSpan.FromMilliseconds 100.
-                                 MaxAttempts = 5 } }
+            activityOptions {
+                startToClose (seconds 10.)
+                retry (retryPolicy { initialInterval (millis 100.); maxAttempts 5 })
+            }
         return! Workflow.actWith (opts, flaky succeedOnAttempt)
     }
 
-/// Failures are ordinary exceptions: catch them with try/with.
-let fallbackFlow (succeedOnAttempt: int) =
+/// How many times the outer workflow lets the inner one run before giving up.
+let private maxRuns = 3
+
+/// The inner workflow fails its first `failures` runs, then succeeds. Each retry is a fresh run, and
+/// `Workflow.Info.Attempt` (numbered from 1) says which one this is. A workflow fails by raising an
+/// `ApplicationFailureException`; any other exception is treated as a bug and retried forever instead.
+let unreliableFlow (failures: int) =
     workflow {
+        let run = Workflow.Info.Attempt
+        if run <= failures then
+            raise (ApplicationFailureException($"inner workflow failed on run {run}", errorType = "Transient"))
+        return run
+    }
+
+/// Error handling plus workflow options. `Workflow.childWith` runs the inner workflow with a fixed id,
+/// a timeout and a retry policy (`maxRuns` attempts). The outer workflow catches the failure that
+/// reaches it once those attempts are used up, and returns how many times the inner workflow ran.
+let fallbackFlow (failures: int) =
+    workflow {
+        let opts =
+            childOptions {
+                id $"{Workflow.Info.WorkflowId}-inner"
+                executionTimeout (minutes 1.)
+                retry (retryPolicy { maxAttempts maxRuns; initialInterval (millis 100.) })
+            }
         try
-            let opts = { ActivityOpts.Default with Retry = Some { RetryOpts.Default with MaxAttempts = 1 } }
-            return! Workflow.actWith (opts, flaky succeedOnAttempt)
-        with _ ->
-            return "fell back after failure"
+            return! Workflow.childWith (opts, unreliableFlow failures)   // runs until it succeeds: its own run count
+        with :? ChildWorkflowFailureException ->
+            return maxRuns                                              // every allowed run failed
     }
 
 /// Child workflows: `Workflow.child` runs another F# workflow as part of this one.
-let parentFlow (names: string list) =
+let ``long workflow name with spaces`` (names: string list) =
     workflow {
         let mutable greetings = []
         for n in names do

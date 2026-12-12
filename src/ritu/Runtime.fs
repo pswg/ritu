@@ -87,6 +87,13 @@ type Workflow =
         let name, args = Quotes.nameAndArgs call
         Wf(fun () -> TW.ExecuteChildWorkflowAsync<'o>(name, args |> List.toArray, ChildWorkflowOptions()))
 
+    /// Runs a child workflow with options (id, timeouts, retry policy):
+    /// `let! r = Workflow.childWith(opts, otherFlow input)`. If the child still fails after its
+    /// retries, the failure surfaces here as a `ChildWorkflowFailureException`.
+    static member childWith(opts: ChildOpts, [<ReflectedDefinition>] call: Expr<Workflow<'o>>) : Workflow<'o> =
+        let name, args = Quotes.nameAndArgs call
+        Wf(fun () -> TW.ExecuteChildWorkflowAsync<'o>(name, args |> List.toArray, opts.ToTemporal()))
+
     /// Durable timer (survives worker restarts).
     static member sleep(d: TimeSpan) : Workflow<unit> = Wf(fun () -> task { do! TW.DelayAsync d })
 
