@@ -8,6 +8,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="ritu.tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Compile Include="Options.fs" />
     <Compile Include="Core.fs" />
     <Compile Include="Quotes.fs" />
